@@ -25,6 +25,10 @@ Adapter exposes a machine-readable `client_policy` on health, help, and the conn
 
 Current governed execution support covers explicit Adapter profiles after Core approval and commit-preflight: `npcink-abilities-toolkit/trash-post`, `npcink-abilities-toolkit/create-draft`, `npcink-abilities-toolkit/update-post`, `npcink-abilities-toolkit/patch-post-content`, `npcink-abilities-toolkit/update-post-blocks`, `npcink-abilities-toolkit/update-template-blocks`, `npcink-abilities-toolkit/upsert-template-blocks`, `npcink-abilities-toolkit/update-template-part-blocks`, `npcink-abilities-toolkit/patch-setting-value`, `npcink-abilities-toolkit/set-post-seo-meta`, `npcink-abilities-toolkit/adopt-article-audio`, `npcink-abilities-toolkit/set-post-slug`, `npcink-abilities-toolkit/set-post-terms`, `npcink-abilities-toolkit/delete-term`, `npcink-abilities-toolkit/update-media-details`, `npcink-abilities-toolkit/upload-media-from-url`, `npcink-abilities-toolkit/set-post-featured-image`, `npcink-abilities-toolkit/optimize-media-asset`, `npcink-abilities-toolkit/replace-media-file`, `npcink-abilities-toolkit/restore-media-backup`, `npcink-abilities-toolkit/import-cloud-media-derivative`, `npcink-abilities-toolkit/adopt-cloud-media-derivative`, `npcink-abilities-toolkit/rename-media-file`, `npcink-abilities-toolkit/delete-media-permanently`, `npcink-abilities-toolkit/delete-attachment`, `npcink-abilities-toolkit/reply-comment`, `npcink-abilities-toolkit/trash-comment`, and `npcink-abilities-toolkit/approve-comment`.
 
+The single-site time-zone action uses `npcink-abilities-toolkit/set-site-timezone` after the administrator approves the displayed change in Smart Ask. The write requires Core approval and checks the displayed current time zone before changing it.
+
+The `npcink-abilities-toolkit/set-site-setting` profile handles one reviewed core setting. Smart Ask confirms it in the current WordPress administrator session, and Adapter records approval through Core and executes in the same request.
+
 Key features:
 
 * Connect OpenClaw-compatible and similar local AI clients to WordPress through one Adapter REST namespace.

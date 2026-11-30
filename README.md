@@ -1,5 +1,13 @@
 # Npcink AI Client Adapter
 
+Smart Ask can hand off a single reviewed WordPress setting to the
+`npcink-abilities-toolkit/set-site-setting` execution profile. The administrator
+confirms in the conversation; the Adapter uses that authenticated request to
+create the Core proposal and run the existing approve-and-execute flow. The
+WordPress nonce binds the site, setting, and reviewed values. Toolkit owns the
+allowed settings and verifies the current value again before writing. Homepage
+confirmation binds and verifies the mode, homepage and posts page together.
+
 Npcink AI Client Adapter is a thin AI client channel plugin for WordPress.
 
 It gives OpenClaw-compatible and similar AI clients one WordPress REST namespace that can:
@@ -99,6 +107,11 @@ when every action targets the current execution allowlist
 These abilities remain owned by `npcink-abilities-toolkit`; Adapter only owns the
 post-Core execution profile policy that calls approved abilities after Core
 approval and commit-preflight.
+`npcink-abilities-toolkit/set-site-timezone` is the dedicated profile for
+one reviewed named time-zone change. A signed-in administrator can approve the
+displayed old and new values with one click in Smart Ask. The Adapter's
+nonce-protected admin POST uses the existing Core proposal and approve-and-execute
+routes. Toolkit rejects stale old values and verifies the new value.
 `npcink-abilities-toolkit/patch-setting-value` is a conditional profile: its
 presence in `supported_execute_ability_ids` means Adapter understands the
 execution shape, not that every setting target is executable on this site.
