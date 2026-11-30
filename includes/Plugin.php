@@ -41,6 +41,8 @@ final class Plugin {
 		add_action( 'admin_post_npcink_openclaw_adapter_create_openclaw_password', array( $this, 'handle_create_openclaw_password' ) );
 		add_action( 'admin_post_npcink_openclaw_adapter_pairing_decision', array( $this, 'handle_pairing_decision' ) );
 		add_action( 'admin_post_npcink_openclaw_adapter_revoke_client_key', array( $this, 'handle_revoke_client_key' ) );
+		add_action( 'wp_ajax_' . Admin\Site_Timezone_Action::ACTION, array( Admin\Site_Timezone_Action::class, 'handle' ) );
+		add_action( 'wp_ajax_' . Admin\Site_Setting_Action::ACTION, array( Admin\Site_Setting_Action::class, 'handle' ) );
 	}
 
 	/**

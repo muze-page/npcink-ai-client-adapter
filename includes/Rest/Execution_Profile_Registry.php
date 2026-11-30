@@ -176,6 +176,24 @@ final class Execution_Profile_Registry {
 				),
 				'post_id_from_result'    => false,
 			),
+			'npcink-abilities-toolkit/set-site-setting'    => array(
+				'supported_input_fields' => array( 'setting', 'expected', 'value', 'dry_run', 'commit', 'idempotency_key' ),
+				'post_id_from_result'    => false,
+			),
+			'npcink-abilities-toolkit/set-site-timezone'   => array(
+				'supported_input_fields' => array( 'expected_timezone', 'timezone', 'dry_run', 'commit', 'idempotency_key' ),
+				'required_text_fields'   => array(
+					'expected_timezone' => array(
+						'code'    => 'npcink_timezone_expected_required',
+						'message' => __( 'The reviewed current time zone is required.', 'npcink-ai-client-adapter' ),
+					),
+					'timezone'          => array(
+						'code'    => 'npcink_timezone_target_required',
+						'message' => __( 'The new time zone is required.', 'npcink-ai-client-adapter' ),
+					),
+				),
+				'post_id_from_result'    => false,
+			),
 			'npcink-abilities-toolkit/patch-setting-value' => array(
 				'supported_input_fields' => array( 'target_type', 'target_name', 'operations', 'dry_run', 'commit', 'idempotency_key' ),
 				'site_readiness'         => array(

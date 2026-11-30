@@ -2207,3 +2207,31 @@ msgstr "另存为新媒体的执行输入必须包含原图指纹。"
 #: includes/Rest/Execution_Profile_Registry.php
 msgid "import-cloud-media-derivative execution input must include derivative_artifact evidence."
 msgstr "另存为新媒体的执行输入必须包含处理结果工件证据。"
+
+#: includes/Admin/Site_Timezone_Action.php:32
+msgid "Choose a valid time zone."
+msgstr "请选择有效的时区。"
+
+#: includes/Admin/Site_Timezone_Action.php:38
+msgid "The site time zone changed. Review its current value before applying."
+msgstr "站点时区已变化，请核对当前值后再确认。"
+
+#: includes/Admin/Site_Timezone_Action.php:46
+msgid "Change site time zone"
+msgstr "修改站点时区"
+
+#: includes/Admin/Site_Timezone_Action.php:54
+msgid "The change could not be verified. Check the current setting and review record."
+msgstr "未能确认修改是否成功，请查看当前设置和审核记录。"
+
+#: includes/Admin/Site_Timezone_Action.php:60
+msgid "Site time zone updated."
+msgstr "站点时区已更新。"
+
+#: includes/Rest/Execution_Profile_Registry.php:182
+msgid "The reviewed current time zone is required."
+msgstr "必须提供已核对的当前时区。"
+
+#: includes/Rest/Execution_Profile_Registry.php:183
+msgid "The new time zone is required."
+msgstr "必须提供目标时区。"

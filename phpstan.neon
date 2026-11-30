@@ -7,6 +7,7 @@ parameters:
 		- uninstall.php
 	scanFiles:
 		- npcink-ai-client-adapter.php
+		- phpstan/toolkit-site-settings.php
 	bootstrapFiles:
 		- phpstan/stubs.php
 		- vendor/php-stubs/wordpress-stubs/wordpress-stubs.php
