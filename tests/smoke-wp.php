@@ -4225,6 +4225,7 @@ maa_adapter_smoke_assert( 'npcink_governance_core_ability_not_proposal_eligible'
 
 $bad_batch_post_id = maa_adapter_smoke_create_trash_post_fixture();
 $bad_batch_second_post_id = maa_adapter_smoke_create_trash_post_fixture();
+$bad_batch_original_title = get_post_field( 'post_title', $bad_batch_post_id, 'raw' );
 $maa_adapter_smoke_cleanup_post_ids[] = $bad_batch_post_id;
 $maa_adapter_smoke_cleanup_post_ids[] = $bad_batch_second_post_id;
 $bad_batch_proposal = maa_adapter_smoke_rest_result(
@@ -4265,7 +4266,7 @@ $bad_batch_proposal = maa_adapter_smoke_rest_result(
 			),
 		),
 		'preview'    => array(
-			'action'           => 'bad_batch_trash_posts',
+			'action'           => 'bad_batch_update_posts',
 			'action_count'     => 2,
 			'proposal_ready'   => true,
 			'commit_execution' => false,
@@ -4276,8 +4277,10 @@ maa_adapter_smoke_assert( 409 === (int) $bad_batch_proposal['status'], 'adapter 
 maa_adapter_smoke_assert( 'npcink_governance_core_ability_not_proposal_eligible' === (string) ( $bad_batch_proposal['data']['code'] ?? '' ), 'adapter batch rejection preserves Core eligibility error' );
 maa_adapter_smoke_assert( 'publish' === (string) get_post_status( $bad_batch_post_id ), 'adapter bad batch does not execute allowed action before failing closed' );
 maa_adapter_smoke_assert( 'publish' === (string) get_post_status( $bad_batch_second_post_id ), 'adapter bad batch does not execute non-supported action' );
+maa_adapter_smoke_assert( $bad_batch_original_title === get_post_field( 'post_title', $bad_batch_post_id, 'raw' ), 'adapter bad batch preserves the first post title' );
 
 $core_proxy_batch_post_id = maa_adapter_smoke_create_trash_post_fixture();
+$core_proxy_batch_original_title = get_post_field( 'post_title', $core_proxy_batch_post_id, 'raw' );
 $maa_adapter_smoke_cleanup_post_ids[] = $core_proxy_batch_post_id;
 $core_proxy_batch_proposal = maa_adapter_smoke_rest_result(
 	'POST',
@@ -4314,8 +4317,10 @@ $core_proxy_batch_proposal = maa_adapter_smoke_rest_result(
 maa_adapter_smoke_assert( 409 === (int) $core_proxy_batch_proposal['status'], 'adapter batch proposal create rejects core_proxy_execute write_action' );
 maa_adapter_smoke_assert( 'npcink_governance_core_ability_not_proposal_eligible' === (string) ( $core_proxy_batch_proposal['data']['code'] ?? '' ), 'adapter core_proxy_execute proposal rejection preserves Core eligibility error' );
 maa_adapter_smoke_assert( 'publish' === (string) get_post_status( $core_proxy_batch_post_id ), 'adapter core_proxy_execute batch does not execute allowed action' );
+maa_adapter_smoke_assert( $core_proxy_batch_original_title === get_post_field( 'post_title', $core_proxy_batch_post_id, 'raw' ), 'adapter core_proxy_execute batch preserves the post title' );
 
 $commit_execution_batch_post_id = maa_adapter_smoke_create_trash_post_fixture();
+$commit_execution_batch_original_title = get_post_field( 'post_title', $commit_execution_batch_post_id, 'raw' );
 $maa_adapter_smoke_cleanup_post_ids[] = $commit_execution_batch_post_id;
 $commit_execution_batch_proposal = maa_adapter_smoke_rest_result(
 	'POST',
@@ -4351,6 +4356,7 @@ $commit_execution_batch_proposal = maa_adapter_smoke_rest_result(
 maa_adapter_smoke_assert( 409 === (int) $commit_execution_batch_proposal['status'], 'adapter batch proposal create rejects commit_execution write_action' );
 maa_adapter_smoke_assert( 'npcink_governance_core_ability_not_proposal_eligible' === (string) ( $commit_execution_batch_proposal['data']['code'] ?? '' ), 'adapter commit_execution proposal rejection preserves Core eligibility error' );
 maa_adapter_smoke_assert( 'publish' === (string) get_post_status( $commit_execution_batch_post_id ), 'adapter commit_execution batch does not execute allowed action' );
+maa_adapter_smoke_assert( $commit_execution_batch_original_title === get_post_field( 'post_title', $commit_execution_batch_post_id, 'raw' ), 'adapter commit_execution batch preserves the post title' );
 
 $approved_skip_post_id = maa_adapter_smoke_create_trash_post_fixture();
 $maa_adapter_smoke_cleanup_post_ids[] = $approved_skip_post_id;
