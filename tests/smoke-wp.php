@@ -3519,7 +3519,13 @@ maa_adapter_smoke_assert( is_array( $site_summary['result'] ?? null ), 'planning
 maa_adapter_smoke_assert( 'core_read_authorization_required' === (string) ( $site_summary['read_policy'] ?? '' ), 'planning read preserves Core read authorization policy' );
 maa_adapter_smoke_assert( '' !== (string) ( $site_summary['correlation_id'] ?? '' ), 'adapter read response carries generated correlation id' );
 
-if ( wp_has_ability( 'npcink-toolbox/build-content-discoverability-brief' ) ) {
+$discoverability_ability_id = 'npcink-toolbox/build-content-discoverability-brief';
+if ( ! class_exists( '\Npcink_Toolbox\Settings' ) ) {
+	echo "[info] Optional Toolbox plugin is not loaded.\n";
+} elseif ( \Npcink_Toolbox\Settings::is_discoverability_paused() ) {
+	maa_adapter_smoke_assert( ! wp_has_ability( $discoverability_ability_id ), 'paused Toolbox content discoverability ability is not registered' );
+} else {
+	maa_adapter_smoke_assert( wp_has_ability( $discoverability_ability_id ), 'enabled Toolbox content discoverability ability is registered' );
 	$discoverability_brief_response = maa_adapter_smoke_rest(
 		'POST',
 		'/npcink-openclaw-adapter/v1/run-read-ability',
@@ -3544,8 +3550,6 @@ if ( wp_has_ability( 'npcink-toolbox/build-content-discoverability-brief' ) ) {
 	maa_adapter_smoke_assert( is_array( $discoverability_brief['exceptions'] ?? null ), 'content discoverability brief exposes exceptions' );
 	maa_adapter_smoke_assert( is_array( $discoverability_brief['special_cases'] ?? null ), 'content discoverability brief exposes special cases' );
 	maa_adapter_smoke_assert( is_array( $discoverability_brief['proposal_allowed_fields'] ?? null ), 'content discoverability brief exposes proposal allowed fields' );
-} else {
-	echo "[skip] Optional Toolbox content discoverability ability is not exposed.\n";
 }
 
 foreach (
@@ -3823,6 +3827,31 @@ maa_adapter_smoke_assert( 403 === (int) $destructive_run['status'], 'adapter ref
 
 $trash_post_id = maa_adapter_smoke_create_trash_post_fixture();
 $maa_adapter_smoke_cleanup_post_ids[] = $trash_post_id;
+$batch_trash = maa_adapter_smoke_rest_result(
+	'POST',
+	'/npcink-openclaw-adapter/v1/proposals/from-plan',
+	array(
+		'plan_ability_id' => 'npcink-abilities-toolkit/build-content-inventory-fix-plan',
+		'plan'            => array(
+			'requires_approval' => true,
+			'commit_execution'  => false,
+			'dry_run'           => true,
+			'write_actions'     => array(
+				array(
+					'action_id'         => 'blocked-batch-article-trash',
+					'target_ability_id' => 'npcink-abilities-toolkit/trash-post',
+					'input'             => array( 'post_id' => $trash_post_id, 'dry_run' => true, 'commit' => false ),
+					'requires_approval' => true,
+					'commit_execution'  => false,
+					'proposal_ready'    => true,
+				),
+			),
+		),
+	)
+);
+maa_adapter_smoke_assert( 403 === (int) $batch_trash['status'], 'adapter rejects article trash in a plan' );
+maa_adapter_smoke_assert( 'npcink_governance_core_article_trash_batch_blocked' === ( $batch_trash['data']['code'] ?? '' ), 'adapter preserves the exact Core article trash batch rejection' );
+maa_adapter_smoke_assert( 'publish' === get_post_status( $trash_post_id ), 'blocked batch plan leaves the target article published' );
 $trash_proposal = maa_adapter_smoke_rest(
 	'POST',
 	'/npcink-openclaw-adapter/v1/proposals',
