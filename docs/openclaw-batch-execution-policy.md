@@ -16,6 +16,12 @@ governance boundary.
 
 ## Decision
 
+Article trash is an exception to batch execution. Submit one direct
+`npcink-abilities-toolkit/trash-post` proposal with a concrete integer `post_id`,
+wait for the administrator to approve it in the Core proposal form, and call
+`POST /proposals/{proposal_id}/execute`. Do not add article trash to
+`write_actions` or ask the unified route to approve it.
+
 Adapter `approve-and-execute` and approved proposal execution accept either:
 
 ```json
@@ -30,10 +36,11 @@ or:
 {
   "write_actions": [
     {
-      "action_id": "trash-post-123",
-      "target_ability_id": "npcink-abilities-toolkit/trash-post",
+      "action_id": "update-post-123",
+      "target_ability_id": "npcink-abilities-toolkit/update-post",
       "input": {
         "post_id": 123,
+        "title": "Reviewed article title",
         "dry_run": true,
         "commit": false
       },
@@ -47,7 +54,6 @@ or:
 
 V1 supports only the Adapter execution supported profiles, currently:
 
-- `target_ability_id=npcink-abilities-toolkit/trash-post`
 - `target_ability_id=npcink-abilities-toolkit/create-draft`
 - `target_ability_id=npcink-abilities-toolkit/update-post`
 - `target_ability_id=npcink-abilities-toolkit/patch-post-content`
