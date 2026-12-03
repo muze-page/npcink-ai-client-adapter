@@ -28,6 +28,23 @@ function maa_adapter_smoke_assert( bool $condition, string $message ): void {
 	echo '[ok] ' . $message . "\n";
 }
 
+/** Exercise the Core service without pretending WP-CLI is the browser form. */
+function maa_adapter_smoke_review_article_trash( string $proposal_id, int $post_id ): void {
+	$screen = $GLOBALS['current_screen'] ?? null;
+	$GLOBALS['current_screen'] = new class() {
+		public function in_admin(): bool {
+			return true;
+		}
+	};
+	try {
+		$action   = \Npcink\GovernanceCore\Governance\Article_Trash_Policy::review_nonce_action( $proposal_id, get_post( $post_id ) );
+		$approved = \Npcink\GovernanceCore\Plugin::instance()->proposal_service()->approve( $proposal_id, array(), $post_id, wp_create_nonce( $action ) );
+		maa_adapter_smoke_assert( is_array( $approved ) && 'approved' === ( $approved['status'] ?? '' ), 'Simulated Core admin review approves the exact article' );
+	} finally {
+		$GLOBALS['current_screen'] = $screen;
+	}
+}
+
 /**
  * Returns the current smoke run id for fixture tagging.
  *
@@ -2332,11 +2349,12 @@ $output_reference_plan_bridge = maa_adapter_smoke_rest(
 						'proposal_ready'    => true,
 					),
 					array(
-						'action_id'         => 'trash-created-draft',
-						'target_ability_id' => 'npcink-abilities-toolkit/trash-post',
+						'action_id'         => 'finalize-draft-title',
+						'target_ability_id' => 'npcink-abilities-toolkit/update-post',
 						'depends_on'        => array( 'create-draft-fixture' ),
 						'input'             => array(
 							'post_id' => '$outputs.create-draft-fixture.post_id',
+						'title'   => 'Final referenced article title',
 							'dry_run' => true,
 							'commit'  => false,
 						),
@@ -2372,8 +2390,8 @@ $output_reference_plan_post_id = (int) ( $output_reference_plan_result['results'
 $maa_adapter_smoke_cleanup_post_ids[] = $output_reference_plan_post_id;
 maa_adapter_smoke_assert( $output_reference_plan_post_id > 0, 'adapter from-plan output-reference batch creates a draft post' );
 maa_adapter_smoke_assert( $output_reference_plan_post_id === (int) ( $output_reference_plan_result['results'][1]['post_id'] ?? 0 ), 'adapter from-plan output-reference batch updates the created draft' );
-maa_adapter_smoke_assert( $output_reference_plan_post_id === (int) ( $output_reference_plan_result['results'][2]['post_id'] ?? 0 ), 'adapter from-plan output-reference batch trashes the created draft' );
-maa_adapter_smoke_assert( 'trash' === (string) get_post_status( $output_reference_plan_post_id ), 'adapter from-plan output-reference batch leaves created draft trashed' );
+maa_adapter_smoke_assert( $output_reference_plan_post_id === (int) ( $output_reference_plan_result['results'][2]['post_id'] ?? 0 ), 'adapter from-plan output-reference batch runs the final update on the created draft' );
+maa_adapter_smoke_assert( 'Final referenced article title' === get_the_title( $output_reference_plan_post_id ), 'adapter from-plan output-reference batch verifies the final referenced title' );
 
 $content_metadata_post_id = maa_adapter_smoke_create_trash_post_fixture();
 $maa_adapter_smoke_cleanup_post_ids[] = $content_metadata_post_id;
@@ -3501,30 +3519,34 @@ maa_adapter_smoke_assert( is_array( $site_summary['result'] ?? null ), 'planning
 maa_adapter_smoke_assert( 'core_read_authorization_required' === (string) ( $site_summary['read_policy'] ?? '' ), 'planning read preserves Core read authorization policy' );
 maa_adapter_smoke_assert( '' !== (string) ( $site_summary['correlation_id'] ?? '' ), 'adapter read response carries generated correlation id' );
 
-$discoverability_brief_response = maa_adapter_smoke_rest(
-	'POST',
-	'/npcink-openclaw-adapter/v1/run-read-ability',
-	array(
-		'ability_id' => 'npcink-toolbox/build-content-discoverability-brief',
-		'input'      => array(
-			'topic' => 'WordPress AI SEO GEO AEO smoke',
-			'title' => 'WordPress AI SEO GEO AEO smoke',
-		),
-	)
-);
-$discoverability_brief = is_array( $discoverability_brief_response['result']['data'] ?? null ) ? $discoverability_brief_response['result']['data'] : ( is_array( $discoverability_brief_response['result'] ?? null ) ? $discoverability_brief_response['result'] : array() );
-maa_adapter_smoke_assert( 'npcink-toolbox/build-content-discoverability-brief' === (string) ( $discoverability_brief_response['ability_id'] ?? '' ), 'adapter runs content discoverability brief primary ability' );
-maa_adapter_smoke_assert( 'content_discoverability_brief' === (string) ( $discoverability_brief['artifact_type'] ?? '' ), 'content discoverability brief returns the expected artifact type' );
-maa_adapter_smoke_assert( true === (bool) ( $discoverability_brief['primary_contract'] ?? false ), 'content discoverability brief is marked as the primary SEO/GEO/AEO contract' );
-maa_adapter_smoke_assert( 'suggestion_only' === (string) ( $discoverability_brief['write_posture'] ?? '' ), 'content discoverability brief is suggestion-only' );
-maa_adapter_smoke_assert( 'core_proposal_required' === (string) ( $discoverability_brief['final_write_path'] ?? '' ), 'content discoverability brief points final writes to Core proposals' );
-maa_adapter_smoke_assert( false === (bool) ( $discoverability_brief['direct_wordpress_write'] ?? true ), 'content discoverability brief disables direct WordPress writes' );
-maa_adapter_smoke_assert( is_array( $discoverability_brief['seo'] ?? null ), 'content discoverability brief exposes SEO section' );
-maa_adapter_smoke_assert( is_array( $discoverability_brief['aeo'] ?? null ), 'content discoverability brief exposes AEO section' );
-maa_adapter_smoke_assert( is_array( $discoverability_brief['geo'] ?? null ), 'content discoverability brief exposes GEO section' );
-maa_adapter_smoke_assert( is_array( $discoverability_brief['exceptions'] ?? null ), 'content discoverability brief exposes exceptions' );
-maa_adapter_smoke_assert( is_array( $discoverability_brief['special_cases'] ?? null ), 'content discoverability brief exposes special cases' );
-maa_adapter_smoke_assert( is_array( $discoverability_brief['proposal_allowed_fields'] ?? null ), 'content discoverability brief exposes proposal allowed fields' );
+if ( wp_has_ability( 'npcink-toolbox/build-content-discoverability-brief' ) ) {
+	$discoverability_brief_response = maa_adapter_smoke_rest(
+		'POST',
+		'/npcink-openclaw-adapter/v1/run-read-ability',
+		array(
+			'ability_id' => 'npcink-toolbox/build-content-discoverability-brief',
+			'input'      => array(
+				'topic' => 'WordPress AI SEO GEO AEO smoke',
+				'title' => 'WordPress AI SEO GEO AEO smoke',
+			),
+		)
+	);
+	$discoverability_brief = is_array( $discoverability_brief_response['result']['data'] ?? null ) ? $discoverability_brief_response['result']['data'] : ( is_array( $discoverability_brief_response['result'] ?? null ) ? $discoverability_brief_response['result'] : array() );
+	maa_adapter_smoke_assert( 'npcink-toolbox/build-content-discoverability-brief' === (string) ( $discoverability_brief_response['ability_id'] ?? '' ), 'adapter runs content discoverability brief primary ability' );
+	maa_adapter_smoke_assert( 'content_discoverability_brief' === (string) ( $discoverability_brief['artifact_type'] ?? '' ), 'content discoverability brief returns the expected artifact type' );
+	maa_adapter_smoke_assert( true === (bool) ( $discoverability_brief['primary_contract'] ?? false ), 'content discoverability brief is marked as the primary SEO/GEO/AEO contract' );
+	maa_adapter_smoke_assert( 'suggestion_only' === (string) ( $discoverability_brief['write_posture'] ?? '' ), 'content discoverability brief is suggestion-only' );
+	maa_adapter_smoke_assert( 'core_proposal_required' === (string) ( $discoverability_brief['final_write_path'] ?? '' ), 'content discoverability brief points final writes to Core proposals' );
+	maa_adapter_smoke_assert( false === (bool) ( $discoverability_brief['direct_wordpress_write'] ?? true ), 'content discoverability brief disables direct WordPress writes' );
+	maa_adapter_smoke_assert( is_array( $discoverability_brief['seo'] ?? null ), 'content discoverability brief exposes SEO section' );
+	maa_adapter_smoke_assert( is_array( $discoverability_brief['aeo'] ?? null ), 'content discoverability brief exposes AEO section' );
+	maa_adapter_smoke_assert( is_array( $discoverability_brief['geo'] ?? null ), 'content discoverability brief exposes GEO section' );
+	maa_adapter_smoke_assert( is_array( $discoverability_brief['exceptions'] ?? null ), 'content discoverability brief exposes exceptions' );
+	maa_adapter_smoke_assert( is_array( $discoverability_brief['special_cases'] ?? null ), 'content discoverability brief exposes special cases' );
+	maa_adapter_smoke_assert( is_array( $discoverability_brief['proposal_allowed_fields'] ?? null ), 'content discoverability brief exposes proposal allowed fields' );
+} else {
+	echo "[skip] Optional Toolbox content discoverability ability is not exposed.\n";
+}
 
 foreach (
 	array(
@@ -3843,14 +3865,11 @@ $pending_execute = maa_adapter_smoke_rest_result(
 maa_adapter_smoke_assert( 409 === (int) $pending_execute['status'], 'adapter execute refuses pending proposal' );
 maa_adapter_smoke_assert( 'publish' === (string) get_post_status( $trash_post_id ), 'adapter pending execute leaves post published' );
 
-$approved_trash = maa_adapter_smoke_rest(
-	'POST',
-	'/npcink-governance-core/v1/proposals/' . rawurlencode( $trash_proposal_id ) . '/approve',
-	array(
-		'note' => 'Approve adapter trash execution smoke.',
-	)
-);
-maa_adapter_smoke_assert( 'approved' === (string) ( $approved_trash['status'] ?? '' ), 'Core admin REST approval succeeds for adapter trash execution smoke' );
+$rest_article_approval = maa_adapter_smoke_rest_result( 'POST', '/npcink-governance-core/v1/proposals/' . rawurlencode( $trash_proposal_id ) . '/approve' );
+maa_adapter_smoke_assert( 403 === (int) $rest_article_approval['status'], 'Core REST cannot give article trash approval' );
+$unified_article_approval = maa_adapter_smoke_rest_result( 'POST', '/npcink-openclaw-adapter/v1/proposals/' . rawurlencode( $trash_proposal_id ) . '/approve-and-execute' );
+maa_adapter_smoke_assert( 403 === (int) $unified_article_approval['status'] && 'publish' === get_post_status( $trash_post_id ), 'Adapter unified route cannot approve or execute pending article trash' );
+maa_adapter_smoke_review_article_trash( $trash_proposal_id, $trash_post_id );
 
 $executed_trash = maa_adapter_smoke_rest( 'POST', '/npcink-openclaw-adapter/v1/proposals/' . rawurlencode( $trash_proposal_id ) . '/execute' );
 maa_adapter_smoke_assert( 'executed' === (string) ( $executed_trash['status'] ?? '' ), 'adapter executes approved trash-post proposal' );
@@ -3896,13 +3915,7 @@ $cached_preflight_proposal = maa_adapter_smoke_rest(
 );
 $cached_preflight_proposal_id = (string) ( $cached_preflight_proposal['proposal_id'] ?? '' );
 $maa_adapter_smoke_cleanup_proposal_ids[] = $cached_preflight_proposal_id;
-maa_adapter_smoke_rest(
-	'POST',
-	'/npcink-governance-core/v1/proposals/' . rawurlencode( $cached_preflight_proposal_id ) . '/approve',
-	array(
-		'note' => 'Approve Adapter cached preflight handoff smoke.',
-	)
-);
+maa_adapter_smoke_review_article_trash( $cached_preflight_proposal_id, $cached_preflight_post_id );
 $cached_preflight = maa_adapter_smoke_rest( 'POST', '/npcink-openclaw-adapter/v1/proposals/' . rawurlencode( $cached_preflight_proposal_id ) . '/commit-preflight' );
 maa_adapter_smoke_assert( true === (bool) ( $cached_preflight['adapter_preflight_handoff_cached'] ?? false ), 'adapter commit-preflight caches execution handoff' );
 maa_adapter_smoke_assert( false === (bool) ( $cached_preflight['commit_execution'] ?? true ), 'adapter cached preflight keeps commit_execution=false' );
@@ -3938,13 +3951,7 @@ $failed_execution_proposal = maa_adapter_smoke_rest(
 );
 $failed_execution_proposal_id = (string) ( $failed_execution_proposal['proposal_id'] ?? '' );
 $maa_adapter_smoke_cleanup_proposal_ids[] = $failed_execution_proposal_id;
-maa_adapter_smoke_rest(
-	'POST',
-	'/npcink-governance-core/v1/proposals/' . rawurlencode( $failed_execution_proposal_id ) . '/approve',
-	array(
-		'note' => 'Approve Adapter failed execution record smoke.',
-	)
-);
+maa_adapter_smoke_review_article_trash( $failed_execution_proposal_id, $failed_execution_post_id );
 $failed_execution_preflight = maa_adapter_smoke_rest( 'POST', '/npcink-openclaw-adapter/v1/proposals/' . rawurlencode( $failed_execution_proposal_id ) . '/commit-preflight' );
 maa_adapter_smoke_assert( true === (bool) ( $failed_execution_preflight['adapter_preflight_handoff_cached'] ?? false ), 'adapter failed execution smoke caches preflight handoff' );
 maa_adapter_smoke_assert( false === (bool) ( $failed_execution_preflight['commit_execution'] ?? true ), 'adapter failed execution preflight keeps commit_execution=false' );
@@ -3969,16 +3976,17 @@ $approve_execute_proposal = maa_adapter_smoke_rest(
 	'POST',
 	'/npcink-openclaw-adapter/v1/proposals',
 	array(
-		'ability_id' => 'npcink-abilities-toolkit/trash-post',
+		'ability_id' => 'npcink-abilities-toolkit/update-post',
 		'title'      => 'Adapter unified approve execute smoke',
-		'summary'    => 'Adapter approves through Core and executes one trash-post proposal.',
+		'summary'    => 'Adapter approves through Core and executes one update-post proposal.',
 		'input'      => array(
 			'post_id' => $approve_execute_post_id,
+			'title'   => 'Reviewed by Adapter smoke',
 			'dry_run' => true,
 			'commit'  => false,
 		),
 		'preview'    => array(
-			'action'           => 'trash_post',
+			'action'           => 'update_post',
 			'post_id'          => $approve_execute_post_id,
 			'dry_run'          => true,
 			'commit_execution' => false,
@@ -3990,20 +3998,20 @@ $approve_execute_proposal = maa_adapter_smoke_rest(
 );
 $approve_execute_proposal_id = (string) ( $approve_execute_proposal['proposal_id'] ?? '' );
 $maa_adapter_smoke_cleanup_proposal_ids[] = $approve_execute_proposal_id;
-maa_adapter_smoke_assert( '' !== $approve_execute_proposal_id, 'adapter creates trash-post proposal for approve-and-execute smoke' );
+maa_adapter_smoke_assert( '' !== $approve_execute_proposal_id, 'adapter creates update-post proposal for approve-and-execute smoke' );
 $approve_execute_result = maa_adapter_smoke_rest( 'POST', '/npcink-openclaw-adapter/v1/proposals/' . rawurlencode( $approve_execute_proposal_id ) . '/approve-and-execute' );
-maa_adapter_smoke_assert( true === (bool) ( $approve_execute_result['success'] ?? false ), 'adapter approve-and-execute succeeds for pending trash-post proposal' );
+maa_adapter_smoke_assert( true === (bool) ( $approve_execute_result['success'] ?? false ), 'adapter approve-and-execute succeeds for pending update-post proposal' );
 maa_adapter_smoke_assert( $approve_execute_proposal_id === (string) ( $approve_execute_result['proposal_id'] ?? '' ), 'adapter approve-and-execute response carries proposal id' );
-maa_adapter_smoke_assert( 'npcink-abilities-toolkit/trash-post' === (string) ( $approve_execute_result['ability_id'] ?? '' ), 'adapter approve-and-execute response carries ability id' );
+maa_adapter_smoke_assert( 'npcink-abilities-toolkit/update-post' === (string) ( $approve_execute_result['ability_id'] ?? '' ), 'adapter approve-and-execute response carries ability id' );
 maa_adapter_smoke_assert( $approve_execute_post_id === (int) ( $approve_execute_result['post_id'] ?? 0 ), 'adapter approve-and-execute response carries post id' );
 maa_adapter_smoke_assert( 'pending' === (string) ( $approve_execute_result['status_before'] ?? '' ), 'adapter approve-and-execute records pending status before approval' );
 maa_adapter_smoke_assert( true === (bool) ( $approve_execute_result['approved_by_adapter'] ?? false ), 'adapter approve-and-execute auto approves pending proposal through Core' );
 maa_adapter_smoke_assert( '' !== (string) ( $approve_execute_result['correlation_id'] ?? '' ), 'adapter approve-and-execute response carries correlation id' );
 maa_adapter_smoke_assert( false === (bool) ( $approve_execute_result['core_commit_execution'] ?? true ), 'adapter approve-and-execute preserves Core commit_execution=false' );
 maa_adapter_smoke_assert( 'publish' === (string) ( $approve_execute_result['execution']['post_status_before'] ?? '' ), 'adapter approve-and-execute records post status before execution' );
-maa_adapter_smoke_assert( 'trash' === (string) ( $approve_execute_result['execution']['post_status_after'] ?? '' ), 'adapter approve-and-execute records post status after execution' );
+maa_adapter_smoke_assert( 'publish' === (string) ( $approve_execute_result['execution']['post_status_after'] ?? '' ), 'adapter approve-and-execute records post status after execution' );
 maa_adapter_smoke_assert( true === (bool) ( $approve_execute_result['execution']['success'] ?? false ), 'adapter approve-and-execute execution result succeeds' );
-maa_adapter_smoke_assert( 'trash' === (string) get_post_status( $approve_execute_post_id ), 'adapter approve-and-execute moves pending proposal post to trash' );
+maa_adapter_smoke_assert( 'Reviewed by Adapter smoke' === get_the_title( $approve_execute_post_id ), 'adapter approve-and-execute updates the pending proposal post title' );
 $duplicate_approve_execute = maa_adapter_smoke_rest_result( 'POST', '/npcink-openclaw-adapter/v1/proposals/' . rawurlencode( $approve_execute_proposal_id ) . '/approve-and-execute' );
 maa_adapter_smoke_assert( 409 === (int) $duplicate_approve_execute['status'], 'adapter rejects duplicate approve-and-execute request' );
 maa_adapter_smoke_assert( 'npcink_openclaw_adapter_execution_already_completed' === (string) ( $duplicate_approve_execute['data']['code'] ?? '' ), 'adapter duplicate approve-and-execute uses completed execution error code' );
@@ -4020,14 +4028,15 @@ $batch_proposal = maa_adapter_smoke_rest(
 	array(
 		'ability_id' => 'npcink-abilities-toolkit/build-nonproduction-content-cleanup-plan',
 		'title'      => 'Adapter batch approve execute smoke',
-		'summary'    => 'Adapter approves through Core and executes a bounded write_actions trash-post batch.',
+		'summary'    => 'Adapter approves through Core and executes a bounded write_actions update-post batch.',
 		'input'      => array(
 			'write_actions' => array(
 				array(
-					'action_id'         => 'trash-post-' . $batch_post_id,
-					'target_ability_id' => 'npcink-abilities-toolkit/trash-post',
+					'action_id'         => 'update-post-' . $batch_post_id,
+					'target_ability_id' => 'npcink-abilities-toolkit/update-post',
 					'input'             => array(
 						'post_id' => $batch_post_id,
+						'title'   => 'Reviewed batch title',
 						'dry_run' => true,
 						'commit'  => false,
 					),
@@ -4036,10 +4045,11 @@ $batch_proposal = maa_adapter_smoke_rest(
 					'proposal_ready'    => true,
 				),
 				array(
-					'action_id'         => 'trash-post-' . $batch_second_post_id,
-					'target_ability_id' => 'npcink-abilities-toolkit/trash-post',
+					'action_id'         => 'update-post-' . $batch_second_post_id,
+					'target_ability_id' => 'npcink-abilities-toolkit/update-post',
 					'input'             => array(
 						'post_id' => $batch_second_post_id,
+						'title'   => 'Reviewed batch title',
 						'dry_run' => true,
 						'commit'  => false,
 					),
@@ -4050,7 +4060,7 @@ $batch_proposal = maa_adapter_smoke_rest(
 			),
 		),
 		'preview'    => array(
-			'action'           => 'batch_trash_posts',
+			'action'           => 'batch_update_posts',
 			'action_count'     => 2,
 			'proposal_ready'   => true,
 			'commit_execution' => false,
@@ -4069,9 +4079,9 @@ maa_adapter_smoke_assert( 'batch_write_actions' === (string) ( $batch_result['ex
 maa_adapter_smoke_assert( 2 === (int) ( $batch_result['executed_count'] ?? 0 ), 'adapter batch approve-and-execute reports executed count' );
 maa_adapter_smoke_assert( 0 === (int) ( $batch_result['failed_count'] ?? 1 ), 'adapter batch approve-and-execute reports zero failures' );
 maa_adapter_smoke_assert( is_array( $batch_result['results'] ?? null ) && 2 === count( $batch_result['results'] ), 'adapter batch approve-and-execute returns per-action results' );
-maa_adapter_smoke_assert( 'npcink-abilities-toolkit/trash-post' === (string) ( $batch_result['results'][0]['target_ability_id'] ?? '' ), 'adapter batch approve-and-execute result carries target ability id' );
-maa_adapter_smoke_assert( 'trash' === (string) get_post_status( $batch_post_id ), 'adapter batch approve-and-execute trashes first post' );
-maa_adapter_smoke_assert( 'trash' === (string) get_post_status( $batch_second_post_id ), 'adapter batch approve-and-execute trashes second post' );
+maa_adapter_smoke_assert( 'npcink-abilities-toolkit/update-post' === (string) ( $batch_result['results'][0]['target_ability_id'] ?? '' ), 'adapter batch approve-and-execute result carries target ability id' );
+maa_adapter_smoke_assert( 'Reviewed batch title' === get_the_title( $batch_post_id ), 'adapter batch approve-and-execute updates first post' );
+maa_adapter_smoke_assert( 'Reviewed batch title' === get_the_title( $batch_second_post_id ), 'adapter batch approve-and-execute updates second post' );
 
 $referenced_batch_proposal = maa_adapter_smoke_rest(
 	'POST',
@@ -4112,10 +4122,11 @@ $referenced_batch_proposal = maa_adapter_smoke_rest(
 					'proposal_ready'    => true,
 				),
 				array(
-					'action_id'         => 'trash-created-draft',
-					'target_ability_id' => 'npcink-abilities-toolkit/trash-post',
+					'action_id'         => 'finalize-draft-title',
+					'target_ability_id' => 'npcink-abilities-toolkit/update-post',
 					'input'             => array(
 						'post_id' => '$outputs.create-draft.post_id',
+						'title'   => 'Final referenced article title',
 						'dry_run' => true,
 						'commit'  => false,
 					),
@@ -4146,8 +4157,8 @@ $referenced_batch_post_id = (int) ( $referenced_batch_result['results'][0]['post
 $maa_adapter_smoke_cleanup_post_ids[] = $referenced_batch_post_id;
 maa_adapter_smoke_assert( $referenced_batch_post_id > 0, 'adapter output-reference batch creates a draft post' );
 maa_adapter_smoke_assert( $referenced_batch_post_id === (int) ( $referenced_batch_result['results'][1]['post_id'] ?? 0 ), 'adapter output-reference batch updates the created draft' );
-maa_adapter_smoke_assert( $referenced_batch_post_id === (int) ( $referenced_batch_result['results'][2]['post_id'] ?? 0 ), 'adapter output-reference batch trashes the created draft' );
-maa_adapter_smoke_assert( 'trash' === (string) get_post_status( $referenced_batch_post_id ), 'adapter output-reference batch leaves created draft trashed' );
+maa_adapter_smoke_assert( $referenced_batch_post_id === (int) ( $referenced_batch_result['results'][2]['post_id'] ?? 0 ), 'adapter output-reference batch runs the final update on the created draft' );
+maa_adapter_smoke_assert( 'Final referenced article title' === get_the_title( $referenced_batch_post_id ), 'adapter output-reference batch verifies the final referenced title' );
 
 $embedded_reference_batch_proposal = maa_adapter_smoke_rest_result(
 	'POST',
@@ -4197,10 +4208,11 @@ $bad_batch_proposal = maa_adapter_smoke_rest_result(
 		'input'      => array(
 			'write_actions' => array(
 				array(
-					'action_id'         => 'trash-post-' . $bad_batch_post_id,
-					'target_ability_id' => 'npcink-abilities-toolkit/trash-post',
+					'action_id'         => 'update-post-' . $bad_batch_post_id,
+					'target_ability_id' => 'npcink-abilities-toolkit/update-post',
 					'input'             => array(
 						'post_id' => $bad_batch_post_id,
+						'title'   => 'Must not be applied',
 						'dry_run' => true,
 						'commit'  => false,
 					),
@@ -4248,10 +4260,11 @@ $core_proxy_batch_proposal = maa_adapter_smoke_rest_result(
 		'input'      => array(
 			'write_actions' => array(
 				array(
-					'action_id'          => 'core-proxy-trash-post',
-					'target_ability_id'  => 'npcink-abilities-toolkit/trash-post',
+					'action_id'          => 'core-proxy-update-post',
+					'target_ability_id'  => 'npcink-abilities-toolkit/update-post',
 					'input'              => array(
 						'post_id' => $core_proxy_batch_post_id,
+						'title'   => 'Must not be applied',
 						'dry_run' => true,
 						'commit'  => false,
 					),
@@ -4285,10 +4298,11 @@ $commit_execution_batch_proposal = maa_adapter_smoke_rest_result(
 		'input'      => array(
 			'write_actions' => array(
 				array(
-					'action_id'         => 'commit-execution-trash-post',
-					'target_ability_id' => 'npcink-abilities-toolkit/trash-post',
+					'action_id'         => 'commit-execution-update-post',
+					'target_ability_id' => 'npcink-abilities-toolkit/update-post',
 					'input'             => array(
 						'post_id' => $commit_execution_batch_post_id,
+						'title'   => 'Must not be applied',
 						'dry_run' => true,
 						'commit'  => false,
 					),
@@ -4315,16 +4329,17 @@ $approved_skip_proposal = maa_adapter_smoke_rest(
 	'POST',
 	'/npcink-openclaw-adapter/v1/proposals',
 	array(
-		'ability_id' => 'npcink-abilities-toolkit/trash-post',
+		'ability_id' => 'npcink-abilities-toolkit/update-post',
 		'title'      => 'Adapter approved skip smoke',
-		'summary'    => 'Adapter skips Core approve for already approved trash-post proposal.',
+		'summary'    => 'Adapter skips Core approve for already approved update-post proposal.',
 		'input'      => array(
 			'post_id' => $approved_skip_post_id,
+			'title'   => 'Reviewed by Adapter smoke',
 			'dry_run' => true,
 			'commit'  => false,
 		),
 		'preview'    => array(
-			'action'           => 'trash_post',
+			'action'           => 'update_post',
 			'post_id'          => $approved_skip_post_id,
 			'dry_run'          => true,
 			'commit_execution' => false,
@@ -4344,7 +4359,7 @@ $approved_skip_result = maa_adapter_smoke_rest( 'POST', '/npcink-openclaw-adapte
 maa_adapter_smoke_assert( true === (bool) ( $approved_skip_result['success'] ?? false ), 'adapter approve-and-execute succeeds for already approved proposal' );
 maa_adapter_smoke_assert( 'approved' === (string) ( $approved_skip_result['status_before'] ?? '' ), 'adapter approve-and-execute records approved status before execution' );
 maa_adapter_smoke_assert( false === (bool) ( $approved_skip_result['approved_by_adapter'] ?? true ), 'adapter approve-and-execute skips approve for already approved proposal' );
-maa_adapter_smoke_assert( 'trash' === (string) get_post_status( $approved_skip_post_id ), 'adapter approve-and-execute moves already approved post to trash' );
+maa_adapter_smoke_assert( 'Reviewed by Adapter smoke' === get_the_title( $approved_skip_post_id ), 'adapter approve-and-execute updates the already approved post title' );
 
 $rejected_post_id = maa_adapter_smoke_create_trash_post_fixture();
 $maa_adapter_smoke_cleanup_post_ids[] = $rejected_post_id;
@@ -4387,16 +4402,17 @@ $blocked_proposal = maa_adapter_smoke_rest(
 	'POST',
 	'/npcink-openclaw-adapter/v1/proposals',
 	array(
-		'ability_id' => 'npcink-abilities-toolkit/trash-post',
+		'ability_id' => 'npcink-abilities-toolkit/update-post',
 		'title'      => 'Adapter blocked preflight smoke',
 		'summary'    => 'Adapter must not execute if Core commit-preflight blocks the item.',
 		'input'      => array(
 			'post_id' => $blocked_post_id,
+			'title'   => 'Reviewed by Adapter smoke',
 			'dry_run' => true,
 			'commit'  => false,
 		),
 		'preview'    => array(
-			'action'             => 'trash_post',
+			'action'             => 'update_post',
 			'post_id'            => $blocked_post_id,
 			'proposal_ready'     => false,
 			'preflight_blockers' => array(
